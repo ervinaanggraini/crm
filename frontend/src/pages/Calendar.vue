@@ -5,11 +5,22 @@
     </template>
     <template #right-header>
       <Button
+        v-if="floristEnabled"
+        :label="orderCalendar ? __('Events') : __('Order Calendar')"
+        icon-left="lucide-calendar"
+        @click="toggleOrderCalendar"
+      />
+      <Button
+        v-if="!orderCalendar"
         :label="__('Booking pages')"
         icon-left="lucide-calendar-plus"
         @click="openBookingPages"
       />
-      <ShortcutTooltip :label="__('Create Event')" combo="Mod+E">
+      <ShortcutTooltip
+        v-if="!orderCalendar"
+        :label="__('Create Event')"
+        combo="Mod+E"
+      >
         <Button
           variant="solid"
           :label="__('Create')"
@@ -29,13 +40,13 @@
       class="flex-1 overflow-hidden"
       :config="{
         defaultMode: defaultMode,
-        isEditMode: true,
+        isEditMode: !orderCalendar,
         eventIcons: {},
         allowCustomClickEvents: true,
         enableShortcuts: false,
         noBorder: true,
       }"
-      :events="events.data"
+      :events="orderCalendar ? orderEvents.data : events.data"
       :onClick="showDetails"
       :onDblClick="editDetails"
       :onCellClick="newEvent"
@@ -78,7 +89,27 @@
           </div>
           <!-- right side -->
           <!-- actions buttons for calendar -->
-          <div class="flex gap-x-1">
+          <div class="flex flex-wrap gap-x-1 gap-y-2 justify-end">
+            <template v-if="orderCalendar">
+              <FormControl
+                v-for="filter in orderFilters"
+                :key="filter.key"
+                class="w-40"
+                type="select"
+                :aria-label="__(filter.label)"
+                :modelValue="orderSelection[filter.key]"
+                :options="[
+                  { value: '', label: __(filter.label) },
+                  ...filter.options.map((value) => ({
+                    value,
+                    label: __(value),
+                  })),
+                ]"
+                @update:modelValue="
+                  (value) => updateOrderFilter(filter.key, value)
+                "
+              />
+            </template>
             <!-- Increment and Decrement Button -->
 
             <Button
@@ -114,7 +145,9 @@
             <Autocomplete
               v-if="people.data?.length > 1"
               class="form-control"
-              :modelValue="currentUser"
+              :modelValue="
+                orderCalendar ? orderSelection.owner || TEAM : currentUser
+              "
               :options="peopleOptions"
               @update:modelValue="
                 (option) => option && updateUser(option.value)
@@ -122,11 +155,17 @@
             >
               <template #prefix>
                 <span
-                  v-if="currentUser === TEAM"
+                  v-if="
+                    orderCalendar ? !orderSelection.owner : currentUser === TEAM
+                  "
                   class="lucide-users mr-2 size-4 text-ink-gray-6"
                   aria-hidden="true"
                 />
-                <UserAvatar v-else class="mr-2 !h-4 !w-4" :user="currentUser" />
+                <UserAvatar
+                  v-else
+                  class="mr-2 !h-4 !w-4"
+                  :user="orderCalendar ? orderSelection.owner : currentUser"
+                />
               </template>
               <template #item-prefix="{ option }">
                 <span
@@ -197,8 +236,8 @@ import {
   Calendar,
   CalendarActiveEvent as activeEvent,
 } from 'frappe-ui/experimental'
-import { onMounted, ref, computed, provide, nextTick } from 'vue'
-import { useRoute } from 'vue-router'
+import { onMounted, ref, reactive, computed, provide, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { openSettings } from '@/composables/settings'
 import {
   EVENT_LIST_URL,
@@ -220,6 +259,48 @@ const { $dialog } = globalStore()
 const { settings, brand } = getSettings()
 const { getUser } = usersStore()
 const route = useRoute()
+const router = useRouter()
+const floristEnabled = Boolean(window.kasih_kasmare_enabled)
+const orderCalendar = ref(false)
+const visibleRange = ref(null)
+const orderFilters = [
+  { key: 'method', label: 'All Methods', options: ['Self Pickup', 'Delivery'] },
+  {
+    key: 'status',
+    label: 'Active Orders',
+    options: [
+      'Pending',
+      'In Production',
+      'Ready',
+      'Out for Delivery',
+      'Completed',
+      'Cancelled',
+    ],
+  },
+]
+const orderSelection = reactive({ owner: '', method: '', status: '' })
+const orderEvents = createResource({
+  url: 'crm.api.florist.scheduled_orders',
+  method: 'GET',
+  makeParams: () => ({
+    start_date: dayjs(visibleRange.value.startDate).format('YYYY-MM-DD'),
+    end_date: dayjs(visibleRange.value.endDate).format('YYYY-MM-DD'),
+    ...orderSelection,
+  }),
+})
+
+function updateOrderFilter(key, value) {
+  orderSelection[key] = value
+  if (visibleRange.value) orderEvents.reload()
+}
+
+function toggleOrderCalendar() {
+  orderCalendar.value = !orderCalendar.value
+  if (!orderCalendar.value) return
+  showEventPanel.value = false
+  mode.value = ''
+  if (visibleRange.value) orderEvents.reload()
+}
 
 usePageMeta(() => ({ title: __('Calendar'), icon: brand.favicon }))
 
@@ -261,6 +342,10 @@ const peopleOptions = computed(() => [
 ])
 
 async function updateUser(u) {
+  if (orderCalendar.value) {
+    updateOrderFilter('owner', u === TEAM ? '' : u)
+    return
+  }
   currentUser.value = u
   events.update({
     orFilters: buildEventOrFilters(),
@@ -431,7 +516,7 @@ function createEvent(_event) {
 }
 
 async function updateEvent(_event, afterDrag = false) {
-  if (!_event.id) return
+  if (orderCalendar.value || !_event.id) return
 
   _event.fromTime = dayjs(_event.fromTime, 'HH:mm').format('HH:mm')
   _event.toTime = dayjs(_event.toTime, 'HH:mm').format('HH:mm')
@@ -485,7 +570,7 @@ async function updateEvent(_event, afterDrag = false) {
 }
 
 function deleteEvent(eventID) {
-  if (!eventID) return
+  if (orderCalendar.value || !eventID) return
 
   $dialog({
     title: __('Delete'),
@@ -530,6 +615,8 @@ function syncEvent(eventID, _event) {
 
 async function handleRangeChange(range) {
   if (!range?.startDate || !range?.endDate) return
+  visibleRange.value = range
+  if (orderCalendar.value) orderEvents.reload()
   const key = `${range.view}-${range.startDate}-${range.endDate}`
   if (key === activeRangeKey.value) {
     if (events.list?.loading || events.list?.fetched) return
@@ -582,10 +669,16 @@ useKeyboardShortcuts({
 })
 
 function showDetails(e, reloadEvent = false) {
+  if (orderCalendar.value) {
+    const dealId = (e?.calendarEvent || e)?.id
+    if (dealId) router.push({ name: 'Deal', params: { dealId } })
+    return
+  }
   openEvent(e, 'details', reloadEvent)
 }
 
 function editDetails(e) {
+  if (orderCalendar.value) return
   openEvent(e, 'edit')
 }
 
@@ -614,6 +707,7 @@ function buildTempEvent(e = {}, duplicate = false) {
 }
 
 function newEvent(e = {}, duplicate = false) {
+  if (orderCalendar.value) return
   removeTempEvents()
 
   let base = { ...e }

@@ -305,6 +305,14 @@ class CRMDeal(Document):
 
 	@staticmethod
 	def default_list_data():
+		from crm.kasih_kasmare.setup import DEAL_COLUMNS, columns_for
+		from crm.kasih_kasmare.setup import enabled as florist_enabled
+
+		if florist_enabled():
+			return {
+				"columns": columns_for("CRM Deal", DEAL_COLUMNS),
+				"rows": [*DEAL_COLUMNS, "modified", "currency"],
+			}
 		columns = [
 			{
 				"label": "Organization",
@@ -372,6 +380,14 @@ class CRMDeal(Document):
 
 	@staticmethod
 	def default_kanban_settings():
+		from crm.kasih_kasmare.setup import enabled as florist_enabled
+
+		if florist_enabled():
+			return {
+				"column_field": "status",
+				"title_field": "lead_name",
+				"kanban_fields": '["kk_order_summary", "kk_scheduled_date", "kk_grand_total", "kk_payment_status", "deal_owner"]',
+			}
 		return {
 			"column_field": "status",
 			"title_field": "organization",
@@ -475,6 +491,10 @@ def create_contact(doc):
 	if doc.get("mobile_no"):
 		contact.append("phone_nos", {"phone": doc.get("mobile_no"), "is_primary_mobile_no": 1})
 
+	from crm.kasih_kasmare.setup import enabled as florist_enabled
+
+	if florist_enabled() and doc.get("source"):
+		contact.kk_first_source = doc["source"]
 	contact.insert(ignore_permissions=True)
 	contact.reload()  # load changes by hooks on contact
 
@@ -488,11 +508,17 @@ def create_deal(doc: dict):
 	frappe.has_permission("CRM Deal", "create", throw=True)
 	deal = frappe.new_doc("CRM Deal")
 
+	from crm.kasih_kasmare.sales import select_contact
+	from crm.kasih_kasmare.setup import enabled as florist_enabled
+
+	florist = florist_enabled()
 	contact = doc.get("contact")
+	if florist:
+		contact = select_contact(doc.get("email"), doc.get("mobile_no"), contact)
 	if not contact and (
 		doc.get("first_name") or doc.get("last_name") or doc.get("email") or doc.get("mobile_no")
 	):
-		contact = contact_exists(doc)
+		contact = None if florist else contact_exists(doc)
 		if not contact:
 			frappe.has_permission("Contact", "create", throw=True)
 			contact = create_contact(doc)

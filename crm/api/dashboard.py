@@ -136,7 +136,14 @@ def get_insights_dashboard_row(settings, dashboard: str):
 
 @frappe.whitelist()
 @sales_user_only
-def get_dashboard(from_date: str | None = None, to_date: str | None = None, user: str | None = None):
+def get_dashboard(
+	from_date: str | None = None,
+	to_date: str | None = None,
+	user: str | None = None,
+	source: str | None = None,
+	occasion: str | None = None,
+	fulfillment: str | None = None,
+):
 	"""
 	Get the dashboard data for the CRM dashboard.
 	"""
@@ -162,7 +169,22 @@ def get_dashboard(from_date: str | None = None, to_date: str | None = None, user
 	else:
 		layout = json.loads(frappe.db.get_value("CRM Dashboard", "Manager Dashboard", "layout") or "[]")
 
+	from crm.kasih_kasmare import dashboard as florist_dashboard
+	from crm.kasih_kasmare.setup import enabled as florist_enabled
+
+	florist_values = None
+	if florist_enabled() and any(
+		item["name"] in florist_dashboard.NUMBERS or item["name"] in florist_dashboard.CHARTS
+		for item in layout
+	):
+		florist_values = florist_dashboard.calculate(
+			*florist_dashboard.periods(from_date, to_date), user, source, occasion, fulfillment
+		)
+
 	for l in layout:
+		if florist_values is not None and l["name"] in florist_values:
+			l["data"] = florist_dashboard.chart_data(l["name"], florist_values)
+			continue
 		method_name = f"get_{l['name']}"
 		if hasattr(frappe.get_attr("crm.api.dashboard"), method_name):
 			method = getattr(frappe.get_attr("crm.api.dashboard"), method_name)
@@ -289,6 +311,13 @@ def get_chart(
 	if is_sales_user:
 		user = frappe.session.user
 
+	from crm.kasih_kasmare import dashboard as florist_dashboard
+	from crm.kasih_kasmare.setup import enabled as florist_enabled
+
+	if florist_enabled() and name in (florist_dashboard.NUMBERS | florist_dashboard.CHARTS):
+		values = florist_dashboard.calculate(*florist_dashboard.periods(from_date, to_date), user)
+		return florist_dashboard.chart_data(name, values)
+
 	method_name = f"get_{name}"
 	if hasattr(frappe.get_attr("crm.api.dashboard"), method_name):
 		method = getattr(frappe.get_attr("crm.api.dashboard"), method_name)
@@ -318,6 +347,15 @@ def get_chart_options():
 		options[chart_type] = options[chart_type] + [
 			{"label": option["label"], "value": option["value"]} for option in contributed[chart_type]
 		]
+	from crm.kasih_kasmare import dashboard as florist_dashboard
+	from crm.kasih_kasmare.setup import enabled as florist_enabled
+
+	if florist_enabled():
+		for chart_type, names in (
+			("number_chart", florist_dashboard.NUMBERS),
+			("donut_chart", florist_dashboard.CHARTS),
+		):
+			options[chart_type].extend({"label": _(label), "value": key} for key, label in names.items())
 	return options
 
 

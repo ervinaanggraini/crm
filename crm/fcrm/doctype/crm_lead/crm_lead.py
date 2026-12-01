@@ -262,6 +262,11 @@ class CRMLead(Document):
 		if self.mobile_no:
 			contact.append("phone_nos", {"phone": self.mobile_no, "is_primary_mobile_no": 1})
 
+		from crm.kasih_kasmare.sales import copy_contact_preferences
+		from crm.kasih_kasmare.setup import enabled as florist_enabled
+
+		if florist_enabled():
+			copy_contact_preferences(self, contact)
 		contact.insert(ignore_permissions=True)
 		contact.reload()  # load changes by hooks on contact
 
@@ -421,6 +426,12 @@ class CRMLead(Document):
 				}
 			)
 
+		from crm.kasih_kasmare.setup import enabled as florist_enabled
+
+		if florist_enabled():
+			new_deal.kk_scheduled_date = self.kk_required_date
+			if self.kk_order_type == "Catalog" and self.kk_product_interest:
+				new_deal.append("products", {"product_code": self.kk_product_interest, "qty": 1})
 		if deal:
 			new_deal.update(deal)
 
@@ -471,6 +482,11 @@ class CRMLead(Document):
 
 	@staticmethod
 	def default_list_data():
+		from crm.kasih_kasmare.setup import LEAD_COLUMNS, columns_for
+		from crm.kasih_kasmare.setup import enabled as florist_enabled
+
+		if florist_enabled():
+			return {"columns": columns_for("CRM Lead", LEAD_COLUMNS), "rows": [*LEAD_COLUMNS, "modified"]}
 		columns = [
 			{
 				"label": "Full Name",
@@ -561,17 +577,29 @@ def convert_to_deal(
 	an automation retry idempotent - and "Fail" refuses.
 	"""
 	validate_conversion_access(lead, doc)
+	from crm.kasih_kasmare.sales import conversion_contact
+	from crm.kasih_kasmare.setup import enabled as florist_enabled
+
 	lead = lock_lead(lead)
+	florist = florist_enabled()
+	if florist and if_converted == "Create":
+		if_converted = "Return Existing"
 	existing = existing_deal(lead.name)
 	if existing and if_converted != "Create":
 		return settle_converted(lead, existing, if_converted)
 	if frappe.get_cached_value("CRM Lead Status", lead.status, "type") == "Lost":
 		frappe.throw(_("Cannot convert a lead with status {0}").format(lead.status))
 
+	if florist:
+		existing_contact = conversion_contact(lead, existing_contact)
 	contact = lead.create_contact(existing_contact, False)
 	organization = lead.create_organization(existing_organization)
 	new_deal = lead.create_deal(contact, organization, deal)
 	mark_converted(lead)
+	if florist:
+		from crm.kasih_kasmare.operations import update_lead
+
+		update_lead(lead)
 	emit_lead_converted(lead, new_deal, contact, organization)
 	return new_deal
 

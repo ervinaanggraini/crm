@@ -51,6 +51,23 @@ def get_linked_deals(contact: str):
 	if not frappe.has_permission("Contact", "read", contact):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 
+	from crm.kasih_kasmare.setup import enabled as florist_enabled
+
+	florist_fields = (
+		[
+			"kk_order_summary",
+			"kk_occasion",
+			"kk_order_date",
+			"kk_scheduled_date",
+			"kk_scheduled_time",
+			"kk_payment_status",
+			"kk_fulfillment_status",
+			"kk_rating",
+			"kk_feedback",
+		]
+		if florist_enabled()
+		else []
+	)
 	return frappe.get_list(
 		"CRM Deal",
 		filters=[["CRM Contacts", "contact", "=", contact]],
@@ -66,6 +83,7 @@ def get_linked_deals(contact: str):
 			"deal_owner",
 			"deal_owner.full_name as deal_owner_name",
 			"modified",
+			*florist_fields,
 		],
 		order_by="modified desc",
 		distinct=True,

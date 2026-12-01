@@ -37,10 +37,31 @@ def validate(doc, method):
 		if phone_number:
 			_resolve_reference(doc, phone_number)
 
-	_link_profile_to_crm_entities(doc)
+	from crm.kasih_kasmare.setup import enabled as florist_enabled
+
+	if not florist_enabled():
+		_link_profile_to_crm_entities(doc)
 
 
 def _resolve_reference(doc, phone_number: str) -> None:
+	from crm.kasih_kasmare.setup import enabled as florist_enabled
+
+	if florist_enabled():
+		from crm.kasih_kasmare.whatsapp import resolve_sender
+
+		# Serialize inbound matching for this profile so separate messages cannot create duplicate Leads.
+		if doc.direction == "Incoming" and doc.to:
+			frappe.db.get_value("WA Profile", doc.to, "name", for_update=True)
+		name, doctype, may_create = resolve_sender(phone_number)
+		if may_create and doc.direction == "Incoming":
+			action = _quick_create_action(doc.whatsapp_account)
+			if action and action.append_to == "CRM Lead":
+				name, doctype = _create_lead(doc, action), "CRM Lead"
+		if name:
+			doc.reference_doctype = doctype
+			doc.reference_docname = name
+		return
+
 	try:
 		name, doctype = find_contact_lead_or_deal_from_number(phone_number)
 	except Exception:
@@ -82,6 +103,12 @@ def _create_lead(doc, action) -> str:
 		lead.set(action.timestamp_field, doc.timestamp)
 	if frappe.db.exists("CRM Lead Source", LEAD_SOURCE):
 		lead.source = LEAD_SOURCE
+	from crm.kasih_kasmare.setup import enabled as florist_enabled
+
+	if florist_enabled():
+		from crm.kasih_kasmare.whatsapp import lead_values
+
+		lead.update(lead_values(profile))
 	lead.insert(ignore_permissions=True)
 	return lead.name
 
@@ -105,6 +132,10 @@ def _create_deal(doc, action) -> str:
 def validate_account(doc, method) -> None:
 	"""A new sender becomes a lead or a deal, never both."""
 	quick_create = [row.append_to for row in doc.append_actions if row.append_to in QUICK_CREATE_DOCTYPES]
+	from crm.kasih_kasmare.setup import enabled as florist_enabled
+
+	if florist_enabled() and "CRM Deal" in quick_create:
+		frappe.throw(_("Florist WhatsApp accounts may create Leads only. Confirm orders manually."))
 	if len(quick_create) > 1:
 		frappe.throw(
 			_("An account can create either leads or deals from new WhatsApp senders, not both."),

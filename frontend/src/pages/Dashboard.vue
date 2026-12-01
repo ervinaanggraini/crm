@@ -43,7 +43,7 @@
       </template>
     </LayoutHeader>
 
-    <div class="p-5 pb-2 flex items-center gap-4">
+    <div class="p-5 pb-2 flex flex-wrap items-center gap-4">
       <Dropdown
         v-if="!showDatePicker"
         v-model="preset"
@@ -117,6 +117,29 @@
           </Tooltip>
         </template>
       </Link>
+      <template v-if="floristEnabled">
+        <Link
+          class="form-control w-40"
+          variant="outline"
+          doctype="CRM Lead Source"
+          :value="filters.source"
+          :placeholder="__('Lead Source')"
+          @change="(v) => updateFilter('source', v)"
+        />
+        <FormControl
+          v-for="filter in floristFilters"
+          :key="filter.key"
+          class="w-48"
+          type="select"
+          :aria-label="__(filter.label)"
+          :modelValue="filters[filter.key]"
+          :options="[
+            { label: __(filter.label), value: '' },
+            ...filter.options.map((value) => ({ label: __(value), value })),
+          ]"
+          @update:modelValue="(v) => updateFilter(filter.key, v)"
+        />
+      </template>
     </div>
 
     <div class="w-full overflow-y-scroll">
@@ -160,12 +183,42 @@ import {
   usePageMeta,
   createResource,
   DateRangePicker,
+  FormControl,
   Dropdown,
   Tooltip,
 } from 'frappe-ui'
 import { ref, reactive, computed, provide } from 'vue'
 
-const isInsightsInstalled = Boolean(window.is_insights_installed)
+const floristEnabled = Boolean(Reflect.get(window, 'kasih_kasmare_enabled'))
+const isInsightsInstalled =
+  !floristEnabled && Boolean(window.is_insights_installed)
+const floristFilters = [
+  {
+    key: 'occasion',
+    label: 'All Occasions',
+    options: [
+      'Graduation',
+      'Seminar Proposal',
+      'Seminar Hasil',
+      'Farewell',
+      'Birthday',
+      'Anniversary',
+      'Other',
+    ],
+  },
+  {
+    key: 'fulfillment',
+    label: 'All Fulfillment Statuses',
+    options: [
+      'Pending',
+      'In Production',
+      'Ready',
+      'Out for Delivery',
+      'Completed',
+      'Cancelled',
+    ],
+  },
+] as const
 
 const { users, getUser, isManager, isAdmin } = usersStore()
 const { brand } = getSettings()
@@ -180,6 +233,9 @@ const showAddChartModal = ref(false)
 const filters = reactive({
   period: getLastXDays(),
   user: null,
+  source: null,
+  occasion: '',
+  fulfillment: '',
 })
 
 const fromDate = computed(() => {
@@ -253,6 +309,9 @@ const dashboardItems = createResource({
       from_date: fromDate.value,
       to_date: toDate.value,
       user: filters.user,
+      source: filters.source,
+      occasion: filters.occasion,
+      fulfillment: filters.fulfillment,
     }
   },
   auto: !isInsightsInstalled,

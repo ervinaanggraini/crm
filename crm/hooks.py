@@ -104,6 +104,7 @@ website_route_rules = [
 before_install = "crm.install.before_install"
 after_install = [
 	"crm.install.after_install",
+	"crm.kasih_kasmare.setup.apply",
 	"crm.api.connector.ensure_gateway_client",
 	"frappe.search.sqlite_search.build_index_in_background",
 ]
@@ -274,7 +275,7 @@ doc_events = {
 		"on_trash": ["crm.api.booking.sync_booking_from_event"],
 	},
 	"Contact": {
-		"validate": ["crm.api.contact.validate"],
+		"validate": ["crm.kasih_kasmare.sales.validate_contact", "crm.api.contact.validate"],
 	},
 	"Notification Log": {
 		"before_insert": ["crm.extends.notification_log.before_insert"],
@@ -308,13 +309,19 @@ doc_events = {
 		"on_update": ["crm.automation.events.on_whatsapp_message"],
 	},
 	"CRM Deal": {
+		"before_validate": ["crm.kasih_kasmare.sales.prepare_order"],
+		"validate": ["crm.kasih_kasmare.sales.validate_order"],
+		"after_delete": ["crm.kasih_kasmare.operations.order_deleted"],
+		"on_trash": ["crm.kasih_kasmare.sales.guard_order_delete"],
 		"on_update": [
+			"crm.kasih_kasmare.operations.update_order",
 			"crm.fcrm.doctype.erpnext_crm_settings.erpnext_crm_settings.create_customer_in_erpnext",
 			"crm.automation.events.on_deal_update",
 		],
 	},
 	"CRM Lead": {
-		"on_update": ["crm.automation.events.on_lead_update"],
+		"before_validate": ["crm.kasih_kasmare.sales.validate_lead"],
+		"on_update": ["crm.automation.events.on_lead_update", "crm.kasih_kasmare.operations.update_lead"],
 	},
 	"Sales Order": {
 		"before_validate": [
@@ -392,6 +399,7 @@ scheduler_events = {
 		"crm.fcrm.doctype.crm_invitation.crm_invitation.expire_invitations",
 		"crm.fcrm.doctype.crm_view_settings.crm_view_settings.clear_old_versions",
 		"crm.telemetry.capture_feature_state",
+		"crm.kasih_kasmare.operations.refresh_inactivity",
 	],
 	"weekly": ["crm.api.event.trigger_weekly_event_notifications"],
 	"daily_long": ["crm.lead_syncing.background_sync.sync_leads_from_sources_daily"],
@@ -489,6 +497,7 @@ after_migrate = [
 	"crm.install.add_web_form_custom_fields",
 	"crm.install.add_assignment_index",
 	"crm.search_sqlite.refresh_parent_doctypes",
+	"crm.kasih_kasmare.setup.apply",
 ]
 
 sqlite_search = ["crm.search_sqlite.CRMSearch"]

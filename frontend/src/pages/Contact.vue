@@ -385,7 +385,8 @@ const fieldPlaceholderMap = {
 
 const { getFormattedCurrency } = getMeta('CRM Deal')
 
-const columns = computed(() => dealColumns)
+const floristEnabled = Boolean(window.kasih_kasmare_enabled)
+const columns = computed(() => (floristEnabled ? orderColumns : dealColumns))
 
 function getDealRowObject(deal) {
   return {
@@ -394,6 +395,16 @@ function getDealRowObject(deal) {
       label: deal.organization,
       logo: getOrganization(deal.organization)?.organization_logo,
     },
+    kk_order_summary: deal.kk_order_summary,
+    kk_occasion: deal.kk_occasion,
+    kk_order_date: deal.kk_order_date,
+    kk_scheduled_date: [deal.kk_scheduled_date, deal.kk_scheduled_time]
+      .filter(Boolean)
+      .join(' '),
+    kk_payment_status: deal.kk_payment_status,
+    kk_fulfillment_status: deal.kk_fulfillment_status,
+    kk_rating: deal.kk_rating || '',
+    kk_feedback: deal.kk_feedback,
     deal_value: getFormattedCurrency('deal_value', deal),
     status: {
       label: deal.status,
@@ -408,6 +419,19 @@ function getDealRowObject(deal) {
     modified: timestampCell(deal.modified),
   }
 }
+
+const orderColumns = [
+  ['name', 'Order Reference'],
+  ['kk_order_summary', 'Order Summary'],
+  ['kk_occasion', 'Occasion'],
+  ['kk_order_date', 'Order Date'],
+  ['kk_scheduled_date', 'Scheduled Fulfillment'],
+  ['deal_value', 'Grand Total'],
+  ['kk_payment_status', 'Payment Status'],
+  ['kk_fulfillment_status', 'Fulfillment Status'],
+  ['kk_rating', 'Rating'],
+  ['kk_feedback', 'Feedback'],
+].map(([key, label]) => ({ key, label: __(label), width: '11rem' }))
 
 const dealColumns = [
   {

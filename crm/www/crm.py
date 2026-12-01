@@ -76,17 +76,22 @@ def get_boot():
 	from frappe.core.doctype.user.user import needs_password_setup
 
 	from crm.fcrm.sidebar import get_items_for_boot
+	from crm.kasih_kasmare.setup import enabled as florist_enabled
 
+	sysdefaults = frappe.defaults.get_defaults()
+	if florist_enabled():
+		sysdefaults["currency"] = "IDR"
 	return frappe._dict(
 		{
 			"frappe_version": frappe.__version__,
 			"default_route": get_default_route(),
 			"site_name": frappe.local.site,
+			"kasih_kasmare_enabled": florist_enabled(),
 			"socketio_port": frappe.conf.socketio_port,
 			"read_only_mode": frappe.flags.read_only,
 			"csrf_token": frappe.sessions.get_csrf_token(),
 			"setup_complete": cint(frappe.get_system_settings("setup_complete")),
-			"sysdefaults": frappe.defaults.get_defaults(),
+			"sysdefaults": sysdefaults,
 			"is_demo_site": frappe.conf.get("is_demo_site"),
 			"demo_data_created": frappe.db.get_default("crm_demo_data_created") == "1",
 			"is_fc_site": is_fc_site(),

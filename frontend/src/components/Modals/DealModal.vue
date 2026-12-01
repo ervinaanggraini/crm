@@ -257,7 +257,10 @@ watch(
   dealStatuses,
   (statuses) => {
     if (!deal.doc.status && statuses[0]?.value) {
-      deal.doc.status = statuses[0].value
+      deal.doc.status = window.kasih_kasmare_enabled
+        ? statuses.find((status) => status.value === 'Consultation')?.value ||
+          statuses[0].value
+        : statuses[0].value
     }
   },
   { immediate: true },

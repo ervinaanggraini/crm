@@ -255,7 +255,7 @@
     v-model="showDeleteLinkedDocModal"
     :doctype="'CRM Deal'"
     :docname="dealId"
-    :title="doc.organization"
+    :title="doc.kk_is_order ? title : doc.organization"
     name="Deals"
   />
   <LostReasonModal
@@ -427,6 +427,7 @@ const breadcrumbs = computed(() => {
 })
 
 const title = computed(() => {
+  if (doc.value?.kk_is_order) return doc.value.lead_name || props.dealId
   let t = doctypeMeta.value?.title_field || 'name'
   return doc.value?.[t] || props.dealId
 })

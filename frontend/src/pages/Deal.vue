@@ -78,7 +78,13 @@
           </div>
         </Tooltip>
         <div class="flex flex-col gap-2.5 truncate text-ink-gray-9">
-          <Tooltip :text="organization?.name || __('Set an Organization')">
+          <Tooltip
+            :text="
+              doc.kk_is_order
+                ? title
+                : organization?.name || __('Set an Organization')
+            "
+          >
             <div class="truncate text-3xl-medium">
               {{ title }}
             </div>
@@ -332,7 +338,7 @@
     v-model="showDeleteLinkedDocModal"
     :doctype="'CRM Deal'"
     :docname="dealId"
-    :title="doc.organization"
+    :title="doc.kk_is_order ? title : doc.organization"
     name="Deals"
   />
   <LostReasonModal
@@ -561,6 +567,7 @@ const breadcrumbs = computed(() => {
 })
 
 const title = computed(() => {
+  if (doc.value?.kk_is_order) return doc.value.lead_name || props.dealId
   let t = doctypeMeta.value?.title_field || 'name'
   return doc.value?.[t] || props.dealId
 })
